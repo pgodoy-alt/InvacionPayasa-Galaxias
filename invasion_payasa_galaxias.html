@@ -1,0 +1,852 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Invasión Payasa: Galaxias</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bungee&family=Chakra+Petch:wght@400;600;700&display=swap');
+:root{--bg:#07091b;--panel:#111638;--line:#39447f;--fg:#edf0ff;--muted:#a1a9d5;--pink:#ff45df;--green:#9cff62;--cyan:#53eaff;--gold:#ffd45a;--red:#ff4d72}
+*{box-sizing:border-box}
+body{margin:0;padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(12px + env(safe-area-inset-bottom,0px));background:radial-gradient(ellipse at 50% 0%,#25205a,#090b20 55%,#040510);color:var(--fg);font-family:'Chakra Petch',system-ui,sans-serif}
+.wrap{max-width:1100px;margin:auto;display:flex;flex-direction:column;gap:10px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font:400 clamp(22px,4vw,34px) 'Bungee',sans-serif;color:var(--pink);margin:0;text-shadow:0 0 18px #ff45df88}
+header p{margin:0;color:var(--muted)}
+.hud{display:grid;grid-template-columns:1.4fr 1.1fr repeat(5,minmax(72px,.65fr));gap:8px}
+.stat,.upgrade-panel{background:linear-gradient(145deg,#191e4b,#10142f);border:1px solid var(--line);border-radius:12px;padding:8px 10px;box-shadow:0 8px 24px #0005}
+.k{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.bar{height:8px;background:#080b20;border:1px solid #384477;border-radius:8px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#40c934,#a8ff6e);width:100%;transition:width .15s}
+#shieldFill{background:linear-gradient(90deg,#1ab9ef,#8ff5ff)}
+.stage{position:relative;border:1px solid #5963a5;border-radius:16px;overflow:hidden;background:#050615;box-shadow:0 18px 50px #0009}
+canvas{display:block;width:100%;height:auto;aspect-ratio:1000/700;touch-action:none}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:#050615d4;z-index:20}
+.overlay[hidden]{display:none !important}
+.card{width:min(540px,100%);background:linear-gradient(145deg,#20245b,#10142f);border:1px solid #656db2;border-radius:17px;padding:22px;box-shadow:0 0 45px #000b;max-height:92%;overflow-y:auto}
+.card h2{font:400 22px 'Bungee',sans-serif;color:var(--pink);margin:0 0 8px}
+.card p{line-height:1.45;color:#e5e8ff;margin:8px 0}
+button{font:700 13px 'Chakra Petch',sans-serif;border:1px solid #8e4e9c;border-radius:10px;background:linear-gradient(180deg,#56315e,#321e4a);color:#ffe2ff;padding:8px 12px;cursor:pointer;transition:transform .1s,filter .1s}
+button:hover:not(:disabled){filter:brightness(1.22);transform:translateY(-1px)}
+button:disabled{opacity:.38;cursor:not-allowed}
+.btn-gold{border-color:#d8a934;background:linear-gradient(180deg,#6e5314,#3f2f0b);color:#fff2b2}
+.upgrade-panel{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.upgrade-buttons{display:flex;gap:7px;flex-wrap:wrap}
+.shop-grid{display:grid;gap:8px;margin:12px 0}
+.shop-item{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#0c1029;border:1px solid #3f4b8c;border-radius:11px;padding:9px 11px}
+.shop-item strong{color:var(--gold);display:block;font-size:14px}
+.shop-item small{color:var(--muted);font-size:11px;display:block}
+.hint{font-size:12px;color:var(--muted);text-align:center}
+@media(max-width:760px){.hud{grid-template-columns:1fr 1fr}.hud .shipstat{grid-column:span 2}.v{font-size:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Invasión Payasa</h1>
+  <p id="galaxySubtitle">Galaxia 1: Sector Payaso · Defendé la nave nodriza</p>
+</header>
+<section class="hud">
+ <div class="stat shipstat"><div class="k">Casco de la nave</div><div class="bar"><i id="hpFill"></i></div><div class="k" id="hpTxt">100 / 100</div></div>
+ <div class="stat"><div class="k">Escudo</div><div class="bar"><i id="shieldFill"></i></div><div class="k" id="shieldTxt">30 / 100</div></div>
+ <div class="stat"><div class="k">Galaxia</div><div class="v" id="galaxyHud" style="color:var(--cyan)">1</div></div>
+ <div class="stat"><div class="k">Jefe en</div><div class="v" id="bossTimer" style="color:var(--red)">01:00</div></div>
+ <div class="stat"><div class="k">Jefes</div><div class="v" id="bossCount" style="color:var(--gold)">0 / 3</div></div>
+ <div class="stat"><div class="k">Oleada</div><div class="v" id="wave">1</div></div>
+ <div class="stat"><div class="k">Créditos</div><div class="v" id="credits" style="color:var(--green)">0</div></div>
+</section>
+<div class="stage">
+<canvas id="game" width="1000" height="700" aria-label="Vista de la nave gigante en el espacio"></canvas>
+
+<!-- Overlay de Inicio / Game Over -->
+<div class="overlay" id="overlay">
+  <div class="card">
+    <h2 id="overlayTitle">¡La nave nodriza está bajo ataque!</h2>
+    <p id="overlayText">Movete por la nave con <b>WASD</b> o las <b>flechas</b> (o tocando la pantalla). Cada <b>1 minuto</b> llega un Payaso Jefe gigante; al vencer a <b>3 jefes</b> viajarás a una nueva galaxia con payasos más fuertes y <b>+3 niveles máximos</b> en todas las mejoras. Abrí la <b>Tienda de Pistolas</b> con <b>[T]</b> o parándote en el círculo dorado de abajo.</p>
+    <button id="startBtn" type="button" style="font-size:16px;padding:11px 18px;width:100%">Entrar a la nave</button>
+  </div>
+</div>
+
+<!-- Overlay Tienda de Pistolas -->
+<div class="overlay" id="shopOverlay" hidden>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <h2 style="margin:0;color:var(--gold)">Armería y Tienda de Pistolas</h2>
+      <span id="shopCredits" style="font-weight:700;color:var(--green)">Créditos: 0</span>
+    </div>
+    <p style="font-size:12px;color:var(--muted)">Cada viaje de galaxia aumenta en <b>+3</b> el nivel máximo de todas las armas.</p>
+    <div class="shop-grid" id="gunShopList"></div>
+    <button id="closeShopBtn" type="button" style="width:100%">Volver al combate [T / ESC]</button>
+  </div>
+</div>
+</div>
+
+<section class="upgrade-panel">
+ <div><div class="k">Taller y Armería</div><strong id="upgradeInfo">Parate sobre los círculos de cada sala o abrí la Tienda de Pistolas</strong></div>
+ <div class="upgrade-buttons">
+  <button id="gunShopBtn" class="btn-gold" type="button" disabled>Tienda de Pistolas [T]</button>
+  <button id="repairBtn" type="button" disabled>Reparar casco +25 · 35</button>
+  <button id="shieldBtn" type="button" disabled>Recargar escudo +25 · 30</button>
+  <button id="hullBtn" type="button" disabled>Blindaje máx +25 · 65</button>
+ </div>
+</section>
+<div class="hint">Mover: WASD / Flechas · Parate ~1s en un círculo para mejorar · T: Tienda de Pistolas · P: Pausa · Cada 60s viene un Jefe · 3 Jefes = Nueva Galaxia</div>
+</div>
+
+<script>
+(function(){
+const c = document.getElementById('game');
+const g = c.getContext('2d');
+const $ = id => document.getElementById(id);
+const W = c.width, H = c.height;
+
+let active = false, paused = false, shopOpen = false;
+let score = 0, wave = 1, credits = 0, hp = 100, maxHp = 100, shield = 30, hullUps = 0;
+let spawnClock = 0, last = 0, keys = {}, enemies = [], shots = [], bossShots = [], particles = [], stars = [];
+let galaxy = 1, bossesDefeatedInGalaxy = 0, bossTimer = 60, bossActive = false;
+let warpTimer = 0, warpDuration = 4.2, warpTargetGalaxy = 2;
+
+const GALAXIES = [
+  {name:'Sector Payaso Carmesí', bg1:'#101b46', bg2:'#08091e', hull:'#25205e', trim:'#ff55e5', p1:'#8b315f', p2:'#273e85'},
+  {name:'Nebulosa Risas Ácidas', bg1:'#0c2e2b', bg2:'#050f12', hull:'#183b3a', trim:'#53ff9a', p1:'#2a7a4b', p2:'#1b4e6b'},
+  {name:'Abismo del Circo Oscuro', bg1:'#2d0d38', bg2:'#0b0412', hull:'#381647', trim:'#ff9d3b', p1:'#8f2d2d', p2:'#491d6e'},
+  {name:'Cumulo Estelar Payasón', bg1:'#361c0b', bg2:'#120704', hull:'#472614', trim:'#53eaff', p1:'#9e581e', p2:'#234f7a'}
+];
+
+const crew = {x:500, y:350, r:9, speed:215, inv:0, gunT:0};
+const core = {x:500, y:350, r:29};
+
+const lv = {
+  turret:1, dmg:0, multi:0, plasma:0, crewgun:0,
+  bridge:0, comms:0, engine:0, core:0, shop:0, hangar:0
+};
+let hangarT = 8;
+
+const turrets = [0,4,2,6,1,5,3,7].map(i => ({a:i*Math.PI/4, aim:i*Math.PI/4, t:0}));
+const RK = {'PUENTE':'bridge','COMUNICACIONES':'comms','MOTOR':'engine','NÚCLEO':'core','TALLER':'shop','HANGAR':'hangar'};
+
+const UPG = [
+  {k:'turret', n:'Torretas', baseMax:8, base:55, step:20, min:1, gun:true, t:'Activa más torretas en el anillo y sube cadencia'},
+  {k:'dmg', n:'Calibre Pesado', baseMax:6, base:45, step:22, gun:true, t:'+45% daño de balas por nivel'},
+  {k:'multi', n:'Cañones Múltiples', baseMax:3, base:95, step:75, gun:true, t:'Dispara abanicos de múltiples proyectiles'},
+  {k:'plasma', n:'Munición Plasma', baseMax:5, base:80, step:45, gun:true, t:'Balas perforantes con daño extra a jefes'},
+  {k:'crewgun', n:'Pistola Tripulante', baseMax:5, base:70, step:40, gun:true, t:'Tu personaje dispara ráfagas automáticas'},
+  {k:'bridge', n:'Puente', baseMax:5, base:55, step:30, t:'+8% velocidad de disparo de torretas por nivel'},
+  {k:'comms', n:'Comunicaciones', baseMax:5, base:50, step:30, t:'Ralentiza un 5% a los payasos por nivel'},
+  {k:'engine', n:'Motor', baseMax:5, base:60, step:30, t:'+12% daño y +8% velocidad de balas por nivel'},
+  {k:'core', n:'Núcleo', baseMax:5, base:60, step:30, t:'-8% daño recibido y regenera escudo'},
+  {k:'shop', n:'Taller', baseMax:5, base:50, step:35, t:'Repara casco solo y +12% créditos'},
+  {k:'hangar', n:'Hangar', baseMax:5, base:70, step:35, t:'Lanza cazas aliados cada pocos segundos'}
+];
+
+const getMaxLv = u => u.baseMax + (galaxy - 1) * 3;
+const maxHullCap = () => 200 + (galaxy - 1) * 75;
+const cost = u => u.base + u.step * (lv[u.k] - (u.min || 0));
+const nTurrets = () => Math.min(8, lv.turret);
+const turretRate = () => Math.max(0.12, (0.68 - 0.04 * lv.turret) * (1 - 0.06 * lv.bridge));
+
+const STN = [
+  {k:'bridge',x:345,y:243},{k:'comms',x:655,y:243},
+  {k:'engine',x:320,y:348},{k:'core',x:680,y:348},
+  {k:'shop',x:345,y:462},{k:'hangar',x:655,y:462},
+  {k:'turret',x:430,y:172},{k:'dmg',x:500,y:172},{k:'multi',x:570,y:172}
+].map(s => ({...s, u:UPG.find(u => u.k === s.k), hold:0, lock:false, r:22}));
+
+const shopPad = {x:500, y:525, r:23, hold:0, lock:false};
+const floats = [];
+let aim = null;
+const addF = (x,y,t,col) => floats.push({x,y,t,c:col||'#9cff62',life:1.35});
+
+function buyU(u, s){
+  const c = cost(u);
+  if(!active || lv[u.k] >= getMaxLv(u) || credits < c) return;
+  credits -= c;
+  lv[u.k]++;
+  $('upgradeInfo').textContent = `${u.n} Nv ${lv[u.k]}/${getMaxLv(u)} · ${u.t}`;
+  if(s){
+    addF(s.x, s.y - 30, `¡${u.n} Nv ${lv[u.k]}!`);
+    burst(s.x, s.y, '#ffd45a', 20);
+  }
+  renderGunShop();
+  hud();
+}
+
+function toggleShop(force){
+  if(!active || warpTimer > 0) return;
+  shopOpen = typeof force === 'boolean' ? force : !shopOpen;
+  $('shopOverlay').hidden = !shopOpen;
+  if(shopOpen) renderGunShop();
+}
+
+function renderGunShop(){
+  $('shopCredits').textContent = `Créditos: ${credits}`;
+  const list = $('gunShopList');
+  list.innerHTML = '';
+  for(const u of UPG.filter(x => x.gun)){
+    const cur = lv[u.k], mx = getMaxLv(u), c = cost(u), isMax = cur >= mx;
+    const row = document.createElement('div');
+    row.className = 'shop-item';
+    row.innerHTML = `<div><strong>${u.n} (Nv ${cur}/${mx})</strong><small>${u.t}</small></div>`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-gold';
+    btn.textContent = isMax ? 'MÁXIMO' : `Mejorar · $${c}`;
+    btn.disabled = isMax || credits < c;
+    btn.onclick = () => buyU(u, null);
+    row.appendChild(btn);
+    list.appendChild(row);
+  }
+}
+
+const rooms = [
+  {x:375,y:190,w:110,h:85,label:'PUENTE',color:'#ff68dc'},
+  {x:515,y:190,w:110,h:85,label:'COMUNICACIONES',color:'#58eaff'},
+  {x:340,y:300,w:125,h:95,label:'MOTOR',color:'#ffd45a'},
+  {x:535,y:300,w:125,h:95,label:'NÚCLEO',color:'#ff68dc'},
+  {x:375,y:430,w:110,h:90,label:'TALLER',color:'#9cff62'},
+  {x:515,y:430,w:110,h:90,label:'HANGAR',color:'#58eaff'}
+];
+const corridors = [
+  {x:465,y:225,w:70,h:18},{x:480,y:275,w:40,h:40},
+  {x:465,y:335,w:70,h:18},{x:465,y:465,w:70,h:18},
+  {x:490,y:395,w:20,h:35}
+];
+
+for(let i=0;i<165;i++) stars.push({x:Math.random()*W,y:Math.random()*H,r:.6+Math.random()*1.7,a:.25+Math.random()*.75,sp:20+Math.random()*60});
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+
+function fmtTime(sec){
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`;
+}
+
+function hud(){
+  $('hpFill').style.width = (100 * hp / maxHp) + '%';
+  $('hpTxt').textContent = `${Math.ceil(hp)} / ${maxHp}`;
+  $('shieldFill').style.width = shield + '%';
+  $('shieldTxt').textContent = `${Math.ceil(shield)} / 100`;
+  $('galaxyHud').textContent = galaxy;
+  $('bossTimer').textContent = bossActive ? '¡JEFE!' : fmtTime(bossTimer);
+  $('bossCount').textContent = `${bossesDefeatedInGalaxy} / 3`;
+  $('wave').textContent = wave;
+  $('credits').textContent = credits;
+  const gInfo = GALAXIES[(galaxy - 1) % GALAXIES.length];
+  $('galaxySubtitle').textContent = `Galaxia ${galaxy}: ${gInfo.name} · Máx. mejoras +${(galaxy-1)*3}`;
+  $('gunShopBtn').disabled = !active || warpTimer > 0;
+  $('repairBtn').disabled = !active || credits < 35 || hp >= maxHp;
+  $('shieldBtn').disabled = !active || credits < 30 || shield >= 100;
+  $('hullBtn').disabled = !active || credits < 65 || maxHp >= maxHullCap();
+}
+
+function show(title, msg, btn){
+  $('overlayTitle').textContent = title;
+  $('overlayText').textContent = msg;
+  $('startBtn').textContent = btn;
+  $('overlay').hidden = false;
+}
+
+function start(){
+  active = true; paused = false; shopOpen = false;
+  $('overlay').hidden = true;
+  $('shopOverlay').hidden = true;
+  score = 0; wave = 1; credits = 40; hp = 100; maxHp = 100; shield = 30; hullUps = 0;
+  galaxy = 1; bossesDefeatedInGalaxy = 0; bossTimer = 60; bossActive = false; warpTimer = 0;
+  Object.assign(lv, {turret:1,dmg:0,multi:0,plasma:0,crewgun:0,bridge:0,comms:0,engine:0,core:0,shop:0,hangar:0});
+  hangarT = 8;
+  turrets.forEach(t => t.t = 0);
+  STN.forEach(s => {s.hold = 0; s.lock = false;});
+  shopPad.hold = 0; shopPad.lock = false;
+  floats.length = 0; aim = null;
+  $('upgradeInfo').textContent = 'Parate en los círculos o tocá [T] para la Tienda de Pistolas';
+  crew.x = 500; crew.y = 350; crew.inv = 1; crew.gunT = 0;
+  enemies = []; shots = []; bossShots = []; particles = []; spawnClock = 0.7;
+  hud();
+}
+
+function burst(x, y, color, n=12){
+  for(let i=0;i<n;i++){
+    const a = Math.random() * Math.PI * 2, v = 35 + Math.random() * 165;
+    particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.35+Math.random()*.55,color,size:2+Math.random()*4});
+  }
+}
+
+function spawn(){
+  const side = Math.floor(Math.random() * 4), type = Math.random();
+  const r = type > 0.8 ? 25 : type > 0.45 ? 19 : 15;
+  const gScale = 1 + (galaxy - 1) * 0.75 + (wave - 1) * 0.14;
+  const baseHp = r === 25 ? 16 : r === 19 ? 8 : 4;
+  const maxEnemyHp = Math.round(baseHp * gScale);
+  let x = side === 0 ? -28 : side === 1 ? W + 28 : 70 + Math.random() * (W - 140);
+  let y = side === 2 ? -28 : side === 3 ? H + 28 : 65 + Math.random() * (H - 130);
+  enemies.push({
+    x, y, r, isBoss:false,
+    hp: maxEnemyHp, max: maxEnemyHp,
+    speed: (36 + wave * 3.5 + (galaxy - 1) * 7 + Math.random() * 10),
+    phase: Math.random() * 6.28,
+    dmg: Math.round((r === 25 ? 24 : r === 19 ? 16 : 11) * (1 + (galaxy - 1) * 0.35)),
+    reward: Math.round((r === 25 ? 55 : r === 19 ? 32 : 18) * (1 + (galaxy - 1) * 0.35))
+  });
+}
+
+function spawnBoss(){
+  bossActive = true;
+  const side = Math.floor(Math.random() * 4);
+  let x = side === 0 ? -45 : side === 1 ? W + 45 : 200 + Math.random() * (W - 400);
+  let y = side === 2 ? -45 : side === 3 ? H + 45 : 150 + Math.random() * (H - 300);
+  const bossNum = bossesDefeatedInGalaxy + 1;
+  const bossHp = Math.round((240 + bossNum * 95) * Math.pow(1.65, galaxy - 1));
+  enemies.push({
+    x, y, r: 42, isBoss: true,
+    name: `ARCHIPAYASO G${galaxy}-${bossNum}`,
+    hp: bossHp, max: bossHp,
+    speed: 24 + galaxy * 3.5,
+    phase: 0, shootT: 2.2,
+    dmg: Math.round(36 * (1 + (galaxy - 1) * 0.4)),
+    reward: Math.round((160 + bossNum * 45) * (1 + (galaxy - 1) * 0.45))
+  });
+  addF(500, 120, `¡LLEGÓ EL JEFE #${bossNum} DE LA GALAXIA ${galaxy}!`, '#ff4d72');
+  burst(x, y, '#ff45df', 30);
+}
+
+function startGalaxyWarp(){
+  warpTimer = warpDuration;
+  warpTargetGalaxy = galaxy + 1;
+  bossesDefeatedInGalaxy = 0;
+  bossActive = false;
+  bossTimer = 60;
+  enemies = [];
+  bossShots = [];
+  shots = [];
+  if(shopOpen) toggleShop(false);
+  addF(500, 290, `¡VIAJANDO A LA GALAXIA ${warpTargetGalaxy}!`, '#53eaff');
+}
+
+function fireFrom(tr, x, y, target){
+  const a = Math.atan2(target.y - y, target.x - x);
+  const n = 1 + lv.multi;
+  const sp = (460 + lv.turret * 22) * (1 + 0.08 * lv.engine);
+  const p = (1 + 0.45 * lv.dmg) * (1 + 0.12 * lv.engine);
+  if(tr) tr.aim = a;
+  for(let i=0;i<n;i++){
+    const b = a + (i - (n - 1) / 2) * 0.12;
+    shots.push({
+      x: x + Math.cos(b) * 20, y: y + Math.sin(b) * 20,
+      vx: Math.cos(b) * sp, vy: Math.sin(b) * sp,
+      life: 1.85, p, pierce: lv.plasma > 0 ? 1 + Math.floor(lv.plasma / 2) : 0,
+      plasma: lv.plasma, hitIds: new Set()
+    });
+  }
+  burst(x + Math.cos(a) * 20, y + Math.sin(a) * 20, lv.plasma > 0 ? '#53eaff' : '#9cff62', 3);
+}
+
+function damage(amount){
+  let rest = amount * Math.max(0.35, 1 - 0.08 * lv.core);
+  if(shield > 0){
+    const used = Math.min(shield, rest);
+    shield -= used;
+    rest -= used;
+  }
+  if(rest > 0) hp -= rest;
+  burst(core.x, core.y, '#ff4d72', 18);
+  if(hp <= 0){
+    hp = 0;
+    active = false;
+    if(shopOpen) toggleShop(false);
+    show('¡La nave fue conquistada!', `Resististe hasta la Galaxia ${galaxy} (Oleada ${wave}) y lograste ${score} puntos.`, 'Volver a intentarlo');
+  }
+  hud();
+}
+
+function update(dt){
+  if(!active || paused || shopOpen) return;
+
+  // Cinemática de viaje entre galaxias
+  if(warpTimer > 0){
+    warpTimer -= dt;
+    particles.forEach(p => {p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;});
+    particles = particles.filter(p => p.life > 0);
+    if(warpTimer <= 0){
+      warpTimer = 0;
+      galaxy = warpTargetGalaxy;
+      hp = Math.min(maxHp, hp + Math.round(maxHp * 0.35));
+      shield = 100;
+      addF(500, 270, `GALAXIA ${galaxy}: ¡LÍMITE DE MEJORAS +3!`, '#ffd45a');
+      burst(500, 350, '#53eaff', 40);
+    }
+    hud();
+    return;
+  }
+
+  crew.inv = Math.max(0, crew.inv - dt);
+  let dx = (keys.d || keys.ArrowRight ? 1 : 0) - (keys.a || keys.ArrowLeft ? 1 : 0);
+  let dy = (keys.s || keys.ArrowDown ? 1 : 0) - (keys.w || keys.ArrowUp ? 1 : 0);
+  if(!dx && !dy && aim){
+    const ax = aim.x - crew.x, ay = aim.y - crew.y;
+    if(Math.hypot(ax, ay) > 6){dx = ax; dy = ay;} else aim = null;
+  }
+  const len = Math.hypot(dx, dy) || 1;
+  crew.x = clamp(crew.x + dx / len * crew.speed * dt, 285, 715);
+  crew.y = clamp(crew.y + dy / len * crew.speed * dt, 150, 550);
+
+  // Estaciones de mejora en salas
+  for(const s of STN){
+    const inside = Math.hypot(crew.x - s.x, crew.y - s.y) < s.r;
+    const can = lv[s.k] < getMaxLv(s.u) && credits >= cost(s.u);
+    if(inside && can && !s.lock){
+      s.hold += dt;
+      if(s.hold >= 0.85){s.hold = 0; s.lock = true; buyU(s.u, s);}
+    } else {
+      s.hold = Math.max(0, s.hold - dt * 2);
+    }
+    if(!inside) s.lock = false;
+  }
+
+  // Plataforma de Tienda de Pistolas dentro de la nave
+  const inShopPad = Math.hypot(crew.x - shopPad.x, crew.y - shopPad.y) < shopPad.r;
+  if(inShopPad && !shopPad.lock){
+    shopPad.hold += dt;
+    if(shopPad.hold >= 0.7){shopPad.hold = 0; shopPad.lock = true; toggleShop(true);}
+  } else {
+    shopPad.hold = Math.max(0, shopPad.hold - dt * 2);
+  }
+  if(!inShopPad) shopPad.lock = false;
+
+  floats.forEach(f => {f.life -= dt; f.y -= 28 * dt;});
+  for(let i=floats.length-1;i>=0;i--) if(floats[i].life <= 0) floats.splice(i, 1);
+
+  // Pistola personal del tripulante
+  if(lv.crewgun > 0 && enemies.length){
+    crew.gunT -= dt;
+    if(crew.gunT <= 0){
+      let target = enemies[0], bd = 1e9;
+      for(const e of enemies){
+        const d = Math.hypot(e.x - crew.x, e.y - crew.y);
+        if(d < bd){bd = d; target = e;}
+      }
+      const a = Math.atan2(target.y - crew.y, target.x - crew.x);
+      shots.push({
+        x: crew.x, y: crew.y,
+        vx: Math.cos(a) * 580, vy: Math.sin(a) * 580,
+        life: 1.5, p: (1.5 + lv.crewgun * 1.1) * (1 + 0.25 * lv.dmg),
+        c: '#ffd45a', pierce: 0, plasma: lv.plasma, hitIds: new Set()
+      });
+      crew.gunT = Math.max(0.18, 0.75 - lv.crewgun * 0.08);
+    }
+  }
+
+  // Torretas automáticas
+  for(let k=0;k<nTurrets();k++){
+    const tr = turrets[k];
+    tr.t -= dt;
+    if(tr.t <= 0 && enemies.length){
+      const tx = 500 + Math.cos(tr.a) * 213, ty = 350 + Math.sin(tr.a) * 213;
+      let target = enemies[0], bd = 1e9;
+      for(const e of enemies){
+        const d = Math.hypot(e.x - tx, e.y - ty);
+        if(d < bd){bd = d; target = e;}
+      }
+      fireFrom(tr, tx, ty, target);
+      tr.t = turretRate();
+    }
+  }
+
+  if(lv.core > 0) shield = Math.min(100, shield + lv.core * 1.25 * dt);
+  if(lv.shop > 0) hp = Math.min(maxHp, hp + lv.shop * 0.65 * dt);
+
+  if(lv.hangar > 0){
+    hangarT -= dt;
+    if(hangarT <= 0 && enemies.length){
+      hangarT = Math.max(3.2, 9.5 - 1.1 * lv.hangar);
+      const hx = 570, hy = 475;
+      for(let i=0;i<1+lv.hangar;i++){
+        const t = enemies[Math.floor(Math.random() * enemies.length)];
+        const a = Math.atan2(t.y - hy, t.x - hx);
+        shots.push({
+          x:hx, y:hy, vx:Math.cos(a)*540, vy:Math.sin(a)*540,
+          life:1.8, p:(2.5 + lv.dmg * 0.8) * (1 + 0.12 * lv.engine),
+          c:'#8ff5ff', pierce:0, plasma:lv.plasma, hitIds:new Set()
+        });
+      }
+      burst(hx, hy, '#53eaff', 10);
+    }
+  }
+
+  // Temporizador de Jefe cada 60 segundos
+  if(!bossActive){
+    bossTimer -= dt;
+    if(bossTimer <= 0){
+      bossTimer = 60;
+      spawnBoss();
+    }
+  }
+
+  spawnClock -= dt;
+  if(spawnClock <= 0){
+    spawn();
+    spawnClock = Math.max(0.38, 1.45 - wave * 0.06 - (galaxy - 1) * 0.08);
+  }
+
+  for(const e of enemies){
+    e.phase += dt * 2;
+    const sl = Math.max(0.45, 1 - 0.05 * lv.comms);
+    const a = Math.atan2(core.y - e.y, core.x - e.x);
+    e.x += Math.cos(a) * e.speed * sl * dt + Math.sin(e.phase) * (e.isBoss ? 4 : 9) * dt;
+    e.y += Math.sin(a) * e.speed * sl * dt + Math.cos(e.phase) * (e.isBoss ? 4 : 9) * dt;
+
+    if(e.isBoss){
+      e.shootT -= dt;
+      if(e.shootT <= 0){
+        e.shootT = Math.max(1.1, 2.4 - galaxy * 0.2);
+        for(let k=-1;k<=1;k++){
+          const ba = a + k * 0.18;
+          bossShots.push({x:e.x, y:e.y, vx:Math.cos(ba)*220, vy:Math.sin(ba)*220, dmg:Math.round(e.dmg * 0.35), life:3});
+        }
+      }
+    }
+
+    if(Math.hypot(e.x - core.x, e.y - core.y) < e.r + core.r){
+      if(e.isBoss){
+        damage(e.dmg * 0.45);
+        e.x -= Math.cos(a) * 65;
+        e.y -= Math.sin(a) * 65;
+      } else {
+        e.hp = 0;
+        damage(e.dmg);
+        burst(e.x, e.y, '#ff65d5', 15);
+      }
+    }
+  }
+
+  for(const bs of bossShots){
+    bs.x += bs.vx * dt; bs.y += bs.vy * dt; bs.life -= dt;
+    if(Math.hypot(bs.x - core.x, bs.y - core.y) < core.r + 6){
+      bs.life = 0;
+      damage(bs.dmg);
+    }
+  }
+  bossShots = bossShots.filter(b => b.life > 0);
+
+  for(const s of shots){
+    s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+    for(const e of enemies){
+      if(e.hp > 0 && !s.hitIds.has(e) && Math.hypot(e.x - s.x, e.y - s.y) < e.r + 6){
+        s.hitIds.add(e);
+        const bossBonus = e.isBoss ? (1 + 0.22 * (s.plasma || 0)) : 1;
+        e.hp -= s.p * bossBonus;
+        burst(s.x, s.y, s.plasma > 0 ? '#53eaff' : '#b8ff83', 4);
+        if(s.pierce > 0){s.pierce--;} else {s.life = 0;}
+
+        if(e.hp <= 0){
+          score += e.isBoss ? 250 * galaxy : (e.r === 25 ? 40 : e.r === 19 ? 22 : 12);
+          const gain = Math.round(e.reward * (1 + 0.12 * lv.shop));
+          credits += gain;
+          addF(e.x, e.y - e.r, '+' + gain, '#ffd45a');
+          burst(e.x, e.y, e.isBoss ? '#ffd45a' : '#ff62d8', e.isBoss ? 45 : 20);
+          if(e.isBoss){
+            bossActive = false;
+            bossesDefeatedInGalaxy++;
+            if(bossesDefeatedInGalaxy >= 3){
+              startGalaxyWarp();
+              return;
+            } else {
+              addF(500, 140, `¡JEFE DERROTADO! (${bossesDefeatedInGalaxy}/3)`, '#9cff62');
+            }
+          }
+        }
+        if(s.life <= 0) break;
+      }
+    }
+  }
+
+  shots = shots.filter(s => s.life > 0 && s.x > -40 && s.x < W + 40 && s.y > -40 && s.y < H + 40);
+  enemies = enemies.filter(e => e.hp > 0);
+  particles.forEach(p => {p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .98; p.vy *= .98; p.life -= dt;});
+  particles = particles.filter(p => p.life > 0);
+  wave = 1 + Math.floor(score / 260);
+  hud();
+}
+
+function draw(){
+  g.clearRect(0, 0, W, H);
+  const pal = GALAXIES[(galaxy - 1) % GALAXIES.length];
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, pal.bg1);
+  bg.addColorStop(1, pal.bg2);
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+
+  // Estrellas (con efecto estela durante el viaje de galaxia)
+  const warping = warpTimer > 0;
+  for(const s of stars){
+    g.globalAlpha = s.a;
+    g.fillStyle = warping ? '#8ff5ff' : '#dceaff';
+    if(warping){
+      s.x -= (s.sp * 18) * 0.016;
+      if(s.x < 0) s.x = W;
+      g.fillRect(s.x, s.y, 28 + s.r * 10, s.r * 1.4);
+    } else {
+      g.fillRect(s.x, s.y, s.r, s.r);
+    }
+  }
+  g.globalAlpha = 1;
+
+  if(!warping){
+    g.globalAlpha = .65;
+    g.fillStyle = pal.p1; g.beginPath(); g.arc(90, 125, 48, 0, Math.PI*2); g.fill();
+    g.fillStyle = pal.p2; g.beginPath(); g.arc(900, 540, 65, 0, Math.PI*2); g.fill();
+    g.globalAlpha = 1;
+  }
+
+  // Nave gigante
+  g.save();
+  if(warping){
+    g.translate(Math.sin(performance.now()*0.05)*4, Math.cos(performance.now()*0.06)*4);
+  }
+  g.shadowBlur = warping ? 50 : 32;
+  g.shadowColor = warping ? '#53eaff' : pal.trim;
+  g.fillStyle = pal.hull;
+  g.strokeStyle = warping ? '#8ff5ff' : pal.trim;
+  g.lineWidth = 8;
+  g.beginPath(); g.arc(500, 350, 245, 0, Math.PI*2); g.fill(); g.stroke();
+  g.shadowBlur = 0;
+
+  for(let i=0;i<8;i++){
+    const a = i * Math.PI / 4;
+    g.save();
+    g.translate(500 + Math.cos(a) * 249, 350 + Math.sin(a) * 249);
+    g.rotate(a);
+    g.fillStyle = warping ? '#53eaff' : '#ff4cba';
+    g.strokeStyle = '#ffb2f2';
+    g.lineWidth = 2;
+    g.beginPath(); g.roundRect(-29, -18, 58, 36, 10); g.fill(); g.stroke();
+    g.fillStyle = '#ffd45a'; g.fillRect(-12, -5, 24, 10);
+    g.restore();
+  }
+
+  // Pasillos y salas
+  g.fillStyle = '#39216e';
+  for(const q of corridors){
+    g.fillRect(q.x, q.y, q.w, q.h);
+    g.strokeStyle = '#e06de9'; g.lineWidth = 2; g.strokeRect(q.x, q.y, q.w, q.h);
+  }
+  for(const q of rooms){
+    g.fillStyle = '#241e59'; g.strokeStyle = q.color; g.lineWidth = 3;
+    g.fillRect(q.x, q.y, q.w, q.h); g.strokeRect(q.x, q.y, q.w, q.h);
+    g.fillStyle = q.color; g.font = 'bold 10px "Chakra Petch"'; g.textAlign = 'center';
+    g.fillText(q.label, q.x + q.w / 2, q.y + 15);
+    const rk = RK[q.label];
+    const uObj = UPG.find(u => u.k === rk);
+    g.font = 'bold 9px "Chakra Petch"';
+    g.fillText(`Nv ${lv[rk]}/${getMaxLv(uObj)}`, q.x + q.w / 2, q.y + 26);
+  }
+
+  // Núcleo
+  const rg = g.createRadialGradient(500, 350, 3, 500, 350, 55 + lv.core * 4);
+  rg.addColorStop(0, '#fff6a8'); rg.addColorStop(.3, '#ff7cf1'); rg.addColorStop(1, '#ff3cdb00');
+  g.fillStyle = rg; g.beginPath(); g.arc(500, 350, 57 + lv.core * 4, 0, Math.PI*2); g.fill();
+  g.fillStyle = '#ffeaff'; g.beginPath(); g.arc(500, 350, 17, 0, Math.PI*2); g.fill();
+  g.fillStyle = '#ff42d8'; g.font = 'bold 10px "Chakra Petch"'; g.textAlign = 'center'; g.fillText('NÚCLEO', 500, 380);
+
+  // Torretas
+  turrets.forEach((tr, n) => {
+    const on = n < nTurrets(), x = 500 + Math.cos(tr.a) * 213, y = 350 + Math.sin(tr.a) * 213;
+    g.save(); g.translate(x, y); g.globalAlpha = on ? 1 : .35;
+    g.fillStyle = on ? '#5dfff0' : '#3b4577'; g.strokeStyle = on ? '#b2ffff' : '#59639a'; g.lineWidth = 2;
+    g.beginPath(); g.arc(0, 0, 12, 0, Math.PI*2); g.fill(); g.stroke();
+    g.rotate(tr.aim);
+    g.fillStyle = on ? (lv.plasma > 0 ? '#53eaff' : '#9cff62') : '#59639a';
+    g.fillRect(0, -3 - lv.multi * 1.5, 22, 6 + lv.multi * 3);
+    g.restore();
+  });
+  g.restore();
+
+  // Estaciones de mejora
+  for(const s of STN){
+    const mx = getMaxLv(s.u), m = lv[s.k] >= mx, c = cost(s.u), ok = !m && credits >= c;
+    g.save(); g.translate(s.x, s.y);
+    g.shadowBlur = ok ? 16 : 4; g.shadowColor = ok ? '#ffd45a' : '#59639a';
+    g.fillStyle = m ? '#223a27' : ok ? '#4a3c10' : '#171c40';
+    g.strokeStyle = m ? '#9cff62' : ok ? '#ffd45a' : '#59639a';
+    g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 18, 0, Math.PI*2); g.fill(); g.stroke(); g.shadowBlur = 0;
+    if(s.hold > 0){
+      g.strokeStyle = '#9cff62'; g.lineWidth = 5;
+      g.beginPath(); g.arc(0, 0, 23, -Math.PI/2, -Math.PI/2 + Math.PI*2 * s.hold / 0.85); g.stroke();
+    }
+    g.textAlign = 'center'; g.font = 'bold 11px "Chakra Petch"';
+    g.fillStyle = m ? '#9cff62' : ok ? '#ffd45a' : '#a1a9d5';
+    g.fillText(m ? 'MAX' : '$' + c, 0, 4);
+    g.font = 'bold 10px "Chakra Petch"'; g.lineWidth = 3; g.strokeStyle = '#07091b'; g.fillStyle = '#edf0ff';
+    const tx = `${s.u.n} ${lv[s.k]}/${mx}`;
+    g.strokeText(tx, 0, -24); g.fillText(tx, 0, -24);
+    g.restore();
+  }
+
+  // Círculo de Tienda de Pistolas dentro de la nave
+  g.save();
+  g.translate(shopPad.x, shopPad.y);
+  g.shadowBlur = 18; g.shadowColor = '#ffd45a';
+  g.fillStyle = '#4f3b0c'; g.strokeStyle = '#ffd45a'; g.lineWidth = 3;
+  g.beginPath(); g.arc(0, 0, 19, 0, Math.PI*2); g.fill(); g.stroke(); g.shadowBlur = 0;
+  if(shopPad.hold > 0){
+    g.strokeStyle = '#53eaff'; g.lineWidth = 5;
+    g.beginPath(); g.arc(0, 0, 24, -Math.PI/2, -Math.PI/2 + Math.PI*2 * shopPad.hold / 0.7); g.stroke();
+  }
+  g.textAlign = 'center'; g.font = 'bold 10px "Chakra Petch"'; g.fillStyle = '#fff2b2';
+  g.fillText('ARMAS', 0, 4);
+  g.lineWidth = 3; g.strokeStyle = '#07091b'; g.fillStyle = '#ffd45a';
+  g.strokeText('TIENDA [T]', 0, -25); g.fillText('TIENDA [T]', 0, -25);
+  g.restore();
+
+  // Tripulante
+  g.save(); g.translate(crew.x, crew.y);
+  if(crew.inv > 0 && Math.floor(performance.now()/90)%2 === 0) g.globalAlpha = .35;
+  g.fillStyle = '#9cff62'; g.beginPath(); g.ellipse(0, 2, 9, 12, 0, 0, Math.PI*2); g.fill();
+  g.fillStyle = '#d5fbff'; g.beginPath(); g.ellipse(2, -3, 7, 5, 0, 0, Math.PI*2); g.fill();
+  g.fillStyle = '#14244b'; g.fillRect(3, -5, 5, 3);
+  if(lv.crewgun > 0){g.fillStyle = '#ffd45a'; g.fillRect(6, 1, 9, 4);}
+  g.restore(); g.globalAlpha = 1;
+
+  // Payasos y Jefes
+  let activeBoss = null;
+  for(const e of enemies){
+    if(e.isBoss) activeBoss = e;
+    g.save(); g.translate(e.x, e.y);
+    g.shadowBlur = e.isBoss ? 25 : 14; g.shadowColor = e.isBoss ? '#ffd45a' : '#ff4eaa';
+    g.fillStyle = e.isBoss ? '#ffe2cf' : '#fff0df';
+    g.beginPath(); g.arc(0, 0, e.r, 0, Math.PI*2); g.fill();
+    g.fillStyle = '#ff315e'; g.beginPath(); g.arc(0, 2, e.r * .26, 0, Math.PI*2); g.fill();
+    g.fillStyle = '#241735';
+    g.beginPath();
+    g.arc(-e.r * .35, -e.r * .18, e.isBoss ? 5 : 3, 0, Math.PI*2);
+    g.arc(e.r * .35, -e.r * .18, e.isBoss ? 5 : 3, 0, Math.PI*2);
+    g.fill();
+    g.strokeStyle = '#9b235c'; g.lineWidth = e.isBoss ? 3.5 : 2;
+    g.beginPath(); g.arc(0, e.r * .12, e.r * .45, .15, Math.PI - .15); g.stroke();
+    // Corona / pelo de payaso
+    g.fillStyle = e.isBoss ? '#ff386c' : '#ffd34d';
+    g.beginPath();
+    g.moveTo(-e.r * .8, -e.r * .5); g.lineTo(-e.r * .45, -e.r * 1.5);
+    g.lineTo(0, -e.r * .65); g.lineTo(e.r * .45, -e.r * 1.5);
+    g.lineTo(e.r * .8, -e.r * .5); g.closePath(); g.fill();
+
+    // Barra de vida sobre payasos
+    const bw = e.r * 2.1, bh = e.isBoss ? 6 : 4;
+    g.shadowBlur = 0;
+    g.fillStyle = '#080b20'; g.fillRect(-bw/2, -e.r * 1.75, bw, bh);
+    g.fillStyle = e.isBoss ? '#ffd45a' : '#ff4d72';
+    g.fillRect(-bw/2, -e.r * 1.75, bw * Math.max(0, e.hp / e.max), bh);
+    g.restore();
+  }
+
+  // Barra superior gigante cuando hay Jefe activo
+  if(activeBoss){
+    g.save();
+    g.fillStyle = '#090c24dd'; g.strokeStyle = '#ffd45a'; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(230, 14, 540, 34, 10); g.fill(); g.stroke();
+    g.fillStyle = '#ff4d72';
+    g.fillRect(240, 31, 520 * Math.max(0, activeBoss.hp / activeBoss.max), 10);
+    g.fillStyle = '#fff2b2'; g.font = 'bold 12px "Chakra Petch"'; g.textAlign = 'center';
+    g.fillText(`${activeBoss.name} · ${Math.ceil(activeBoss.hp)} / ${activeBoss.max} HP`, 500, 27);
+    g.restore();
+  }
+
+  // Disparos aliados y de jefes
+  for(const s of shots){
+    g.shadowBlur = 12;
+    const col = s.c || (s.plasma > 0 ? '#53eaff' : '#d6ff9e');
+    g.shadowColor = col; g.fillStyle = col;
+    g.beginPath(); g.arc(s.x, s.y, s.plasma > 0 ? 5 : 4, 0, Math.PI*2); g.fill();
+  }
+  for(const bs of bossShots){
+    g.shadowBlur = 12; g.shadowColor = '#ff386c'; g.fillStyle = '#ff6584';
+    g.beginPath(); g.arc(bs.x, bs.y, 6, 0, Math.PI*2); g.fill();
+  }
+  g.shadowBlur = 0;
+
+  for(const p of particles){
+    g.globalAlpha = Math.max(0, p.life / .9);
+    g.fillStyle = p.color; g.fillRect(p.x, p.y, p.size, p.size);
+  }
+  g.globalAlpha = 1;
+
+  for(const f of floats){
+    g.globalAlpha = Math.max(0, Math.min(1, f.life));
+    g.fillStyle = f.c; g.font = 'bold 16px "Chakra Petch"'; g.textAlign = 'center';
+    g.fillText(f.t, f.x, f.y);
+  }
+  g.globalAlpha = 1;
+
+  // Cartel cinemático de viaje galáctico
+  if(warping){
+    g.save();
+    g.fillStyle = '#05081ccc';
+    g.fillRect(0, H/2 - 68, W, 136);
+    g.strokeStyle = '#53eaff'; g.lineWidth = 3;
+    g.strokeRect(0, H/2 - 68, W, 136);
+    g.fillStyle = '#53eaff'; g.font = '32px Bungee'; g.textAlign = 'center';
+    g.fillText(`¡VIAJANDO A LA GALAXIA ${warpTargetGalaxy}!`, W/2, H/2 - 8);
+    g.fillStyle = '#ffd45a'; g.font = 'bold 16px "Chakra Petch"';
+    g.fillText('Payasos más fuertes · Nuevos Jefes · +3 Niveles Máximos en todas las mejoras', W/2, H/2 + 28);
+    g.restore();
+  }
+
+  if(paused){
+    g.fillStyle = '#050615bb'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#ff67e5'; g.font = '38px Bungee'; g.textAlign = 'center';
+    g.fillText('PAUSA', W/2, H/2);
+  }
+}
+
+function loop(t){
+  const dt = Math.min(0.035, (t - last) / 1000 || 0);
+  last = t;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+$('startBtn').addEventListener('click', start);
+$('gunShopBtn').addEventListener('click', () => toggleShop());
+$('closeShopBtn').addEventListener('click', () => toggleShop(false));
+$('repairBtn').addEventListener('click', () => {
+  if(credits >= 35 && hp < maxHp){credits -= 35; hp = Math.min(maxHp, hp + 25); hud();}
+});
+$('shieldBtn').addEventListener('click', () => {
+  if(credits >= 30 && shield < 100){credits -= 30; shield = Math.min(100, shield + 25); hud();}
+});
+$('hullBtn').addEventListener('click', () => {
+  if(credits >= 65 && maxHp < maxHullCap()){
+    credits -= 65; hullUps++; maxHp += 25; hp = Math.min(maxHp, hp + 25);
+    $('upgradeInfo').textContent = `Casco reforzado: ${maxHp} / ${maxHullCap()}`;
+    hud();
+  }
+});
+
+window.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+  const k = e.key.toLowerCase();
+  if(k === 'p' && active && !shopOpen) paused = !paused;
+  if(k === 't' && active) toggleShop();
+  if(e.key === 'Escape' && shopOpen) toggleShop(false);
+});
+window.addEventListener('keyup', e => keys[e.key] = false);
+
+const ptr = e => {
+  if(shopOpen) return;
+  const r = c.getBoundingClientRect();
+  aim = {x:(e.clientX - r.left) * W / r.width, y:(e.clientY - r.top) * H / r.height};
+};
+c.addEventListener('pointerdown', ptr);
+c.addEventListener('pointermove', e => {if(e.buttons) ptr(e);});
+
+hud();
+draw();
+})();
+</script>
+</body>
+</html>
